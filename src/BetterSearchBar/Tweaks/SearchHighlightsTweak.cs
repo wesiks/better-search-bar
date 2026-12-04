@@ -5,10 +5,12 @@ using Microsoft.Win32;
 namespace BetterSearchBar.Tweaks;
 
 [SupportedOSPlatform("windows")]
-public class SearchHighlightsTweak : ITweak
+public class SearchHighlightsTweak(IRegistryProvider registry) : ITweak
 {
     private const string SearchSettingsKey = @"Software\Microsoft\Windows\CurrentVersion\SearchSettings";
     private const string WindowsSearchPolicyKey = @"SOFTWARE\Policies\Microsoft\Windows\Windows Search";
+
+    public SearchHighlightsTweak() : this(WindowsRegistryProvider.Instance) { }
 
     public string Id => "highlights";
     public string Title => "Search Highlights («Изображение дня», дудлы Bing)";
@@ -17,35 +19,25 @@ public class SearchHighlightsTweak : ITweak
 
     public bool IsApplied()
     {
-        var dynamicBox = RegistryHelper.GetDword(RegistryHive.CurrentUser, SearchSettingsKey, "IsDynamicSearchBoxEnabled");
-        var policyDynamic = RegistryHelper.GetDword(RegistryHive.LocalMachine, WindowsSearchPolicyKey, "EnableDynamicContentInWSB");
+        var dynamicBox = registry.GetDword(RegistryHive.CurrentUser, SearchSettingsKey, "IsDynamicSearchBoxEnabled");
+        var policyDynamic = registry.GetDword(RegistryHive.LocalMachine, WindowsSearchPolicyKey, "EnableDynamicContentInWSB");
 
         return dynamicBox == 0 || policyDynamic == 0;
     }
 
-    public void Apply()
+    public TweakResult Apply()
     {
-        RegistryHelper.SetDword(RegistryHive.CurrentUser, SearchSettingsKey, "IsDynamicSearchBoxEnabled", 0);
-
-        try
-        {
-            RegistryHelper.SetDword(RegistryHive.LocalMachine, WindowsSearchPolicyKey, "EnableDynamicContentInWSB", 0);
-        }
-        catch (UnauthorizedAccessException)
-        {
-        }
+        var batch = new RegistryWriteBatch(registry);
+        batch.SetDword(RegistryHive.CurrentUser, SearchSettingsKey, "IsDynamicSearchBoxEnabled", 0);
+        batch.SetDword(RegistryHive.LocalMachine, WindowsSearchPolicyKey, "EnableDynamicContentInWSB", 0);
+        return batch.ToResult();
     }
 
-    public void Revert()
+    public TweakResult Revert()
     {
-        RegistryHelper.SetDword(RegistryHive.CurrentUser, SearchSettingsKey, "IsDynamicSearchBoxEnabled", 1);
-
-        try
-        {
-            RegistryHelper.DeleteValue(RegistryHive.LocalMachine, WindowsSearchPolicyKey, "EnableDynamicContentInWSB");
-        }
-        catch (UnauthorizedAccessException)
-        {
-        }
+        var batch = new RegistryWriteBatch(registry);
+        batch.SetDword(RegistryHive.CurrentUser, SearchSettingsKey, "IsDynamicSearchBoxEnabled", 1);
+        batch.DeleteValue(RegistryHive.LocalMachine, WindowsSearchPolicyKey, "EnableDynamicContentInWSB");
+        return batch.ToResult();
     }
 }

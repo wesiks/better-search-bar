@@ -5,11 +5,12 @@ using Microsoft.Win32;
 namespace BetterSearchBar.Tweaks;
 
 [SupportedOSPlatform("windows")]
-public class BingSearchTweak : ITweak
+public class BingSearchTweak(IRegistryProvider registry) : ITweak
 {
     private const string CurrentUserSearchKey = @"Software\Microsoft\Windows\CurrentVersion\Search";
-    private const string CurrentUserExplorerPolicyKey = @"Software\Policies\Microsoft\Windows\Explorer";
     private const string MachineSearchPolicyKey = @"SOFTWARE\Policies\Microsoft\Windows\Windows Search";
+
+    public BingSearchTweak() : this(WindowsRegistryProvider.Instance) { }
 
     public string Id => "bing";
     public string Title => "Веб-поиск Bing в строке поиска";
@@ -18,42 +19,30 @@ public class BingSearchTweak : ITweak
 
     public bool IsApplied()
     {
-        var bingEnabled = RegistryHelper.GetDword(RegistryHive.CurrentUser, CurrentUserSearchKey, "BingSearchEnabled");
-        var disableSuggestions = RegistryHelper.GetDword(RegistryHive.CurrentUser, CurrentUserExplorerPolicyKey, "DisableSearchBoxSuggestions");
-        var disableWebSearch = RegistryHelper.GetDword(RegistryHive.LocalMachine, MachineSearchPolicyKey, "DisableWebSearch");
+        var bingEnabled = registry.GetDword(RegistryHive.CurrentUser, CurrentUserSearchKey, "BingSearchEnabled");
+        var cortanaConsent = registry.GetDword(RegistryHive.CurrentUser, CurrentUserSearchKey, "CortanaConsent");
+        var disableWebSearch = registry.GetDword(RegistryHive.LocalMachine, MachineSearchPolicyKey, "DisableWebSearch");
 
-        return bingEnabled == 0 || disableSuggestions == 1 || disableWebSearch == 1;
+        return (bingEnabled == 0 && cortanaConsent == 0) || disableWebSearch == 1;
     }
 
-    public void Apply()
+    public TweakResult Apply()
     {
-        RegistryHelper.SetDword(RegistryHive.CurrentUser, CurrentUserSearchKey, "BingSearchEnabled", 0);
-        RegistryHelper.SetDword(RegistryHive.CurrentUser, CurrentUserSearchKey, "CortanaConsent", 0);
-        RegistryHelper.SetDword(RegistryHive.CurrentUser, CurrentUserExplorerPolicyKey, "DisableSearchBoxSuggestions", 1);
-
-        try
-        {
-            RegistryHelper.SetDword(RegistryHive.LocalMachine, MachineSearchPolicyKey, "ConnectedSearchUseWeb", 0);
-            RegistryHelper.SetDword(RegistryHive.LocalMachine, MachineSearchPolicyKey, "DisableWebSearch", 1);
-        }
-        catch (UnauthorizedAccessException)
-        {
-        }
+        var batch = new RegistryWriteBatch(registry);
+        batch.SetDword(RegistryHive.CurrentUser, CurrentUserSearchKey, "BingSearchEnabled", 0);
+        batch.SetDword(RegistryHive.CurrentUser, CurrentUserSearchKey, "CortanaConsent", 0);
+        batch.SetDword(RegistryHive.LocalMachine, MachineSearchPolicyKey, "ConnectedSearchUseWeb", 0);
+        batch.SetDword(RegistryHive.LocalMachine, MachineSearchPolicyKey, "DisableWebSearch", 1);
+        return batch.ToResult();
     }
 
-    public void Revert()
+    public TweakResult Revert()
     {
-        RegistryHelper.SetDword(RegistryHive.CurrentUser, CurrentUserSearchKey, "BingSearchEnabled", 1);
-        RegistryHelper.SetDword(RegistryHive.CurrentUser, CurrentUserSearchKey, "CortanaConsent", 1);
-        RegistryHelper.DeleteValue(RegistryHive.CurrentUser, CurrentUserExplorerPolicyKey, "DisableSearchBoxSuggestions");
-
-        try
-        {
-            RegistryHelper.DeleteValue(RegistryHive.LocalMachine, MachineSearchPolicyKey, "ConnectedSearchUseWeb");
-            RegistryHelper.DeleteValue(RegistryHive.LocalMachine, MachineSearchPolicyKey, "DisableWebSearch");
-        }
-        catch (UnauthorizedAccessException)
-        {
-        }
+        var batch = new RegistryWriteBatch(registry);
+        batch.SetDword(RegistryHive.CurrentUser, CurrentUserSearchKey, "BingSearchEnabled", 1);
+        batch.SetDword(RegistryHive.CurrentUser, CurrentUserSearchKey, "CortanaConsent", 1);
+        batch.DeleteValue(RegistryHive.LocalMachine, MachineSearchPolicyKey, "ConnectedSearchUseWeb");
+        batch.DeleteValue(RegistryHive.LocalMachine, MachineSearchPolicyKey, "DisableWebSearch");
+        return batch.ToResult();
     }
 }

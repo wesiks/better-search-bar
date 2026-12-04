@@ -5,13 +5,15 @@ using Microsoft.Win32;
 namespace BetterSearchBar.Tweaks;
 
 [SupportedOSPlatform("windows")]
-public class TopAppsTweak : ITweak
+public class TopAppsTweak(IRegistryProvider registry) : ITweak
 {
     private const string SearchSettingsKey = @"Software\Microsoft\Windows\CurrentVersion\SearchSettings";
     private const string ExplorerAdvancedKey = @"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced";
     private const string UserExplorerPolicyKey = @"Software\Policies\Microsoft\Windows\Explorer";
     private const string MachineExplorerPolicyKey = @"SOFTWARE\Policies\Microsoft\Windows\Explorer";
     private const string JumplistDataKey = @"Software\Microsoft\Windows\CurrentVersion\Search\JumplistData";
+
+    public TopAppsTweak() : this(WindowsRegistryProvider.Instance) { }
 
     public string Id => "topapps";
     public string Title => "Блок «Главные приложения» и история запусков";
@@ -20,47 +22,36 @@ public class TopAppsTweak : ITweak
 
     public bool IsApplied()
     {
-        var deviceHistory = RegistryHelper.GetDword(RegistryHive.CurrentUser, SearchSettingsKey, "IsDeviceSearchHistoryEnabled");
-        var trackProgs = RegistryHelper.GetDword(RegistryHive.CurrentUser, ExplorerAdvancedKey, "Start_TrackProgs");
-        var noInstrumentation = RegistryHelper.GetDword(RegistryHive.CurrentUser, UserExplorerPolicyKey, "NoInstrumentation");
+        var deviceHistory = registry.GetDword(RegistryHive.CurrentUser, SearchSettingsKey, "IsDeviceSearchHistoryEnabled");
+        var trackProgs = registry.GetDword(RegistryHive.CurrentUser, ExplorerAdvancedKey, "Start_TrackProgs");
+        var userNoInstr = registry.GetDword(RegistryHive.CurrentUser, UserExplorerPolicyKey, "NoInstrumentation");
+        var machineNoInstr = registry.GetDword(RegistryHive.LocalMachine, MachineExplorerPolicyKey, "NoInstrumentation");
 
-        return deviceHistory == 0 && (trackProgs == 0 || noInstrumentation == 1);
+        return deviceHistory == 0 && (trackProgs == 0 || userNoInstr == 1 || machineNoInstr == 1);
     }
 
-    public void Apply()
+    public TweakResult Apply()
     {
-        RegistryHelper.SetDword(RegistryHive.CurrentUser, SearchSettingsKey, "IsDeviceSearchHistoryEnabled", 0);
-        RegistryHelper.SetDword(RegistryHive.CurrentUser, ExplorerAdvancedKey, "Start_TrackProgs", 0);
-        RegistryHelper.SetDword(RegistryHive.CurrentUser, UserExplorerPolicyKey, "NoInstrumentation", 1);
-        RegistryHelper.SetDword(RegistryHive.CurrentUser, UserExplorerPolicyKey, "ShowMostUsedApps", 0);
-
-        try
-        {
-            RegistryHelper.SetDword(RegistryHive.LocalMachine, MachineExplorerPolicyKey, "NoInstrumentation", 1);
-            RegistryHelper.SetDword(RegistryHive.LocalMachine, MachineExplorerPolicyKey, "ShowMostUsedApps", 0);
-        }
-        catch (UnauthorizedAccessException)
-        {
-        }
-
-        RegistryHelper.ClearSubKeyValues(RegistryHive.CurrentUser, JumplistDataKey);
+        var batch = new RegistryWriteBatch(registry);
+        batch.SetDword(RegistryHive.CurrentUser, SearchSettingsKey, "IsDeviceSearchHistoryEnabled", 0);
+        batch.SetDword(RegistryHive.CurrentUser, ExplorerAdvancedKey, "Start_TrackProgs", 0);
+        batch.SetDword(RegistryHive.CurrentUser, UserExplorerPolicyKey, "NoInstrumentation", 1);
+        batch.SetDword(RegistryHive.CurrentUser, UserExplorerPolicyKey, "ShowMostUsedApps", 0);
+        batch.SetDword(RegistryHive.LocalMachine, MachineExplorerPolicyKey, "NoInstrumentation", 1);
+        batch.SetDword(RegistryHive.LocalMachine, MachineExplorerPolicyKey, "ShowMostUsedApps", 0);
+        batch.ClearSubKeyValues(RegistryHive.CurrentUser, JumplistDataKey);
+        return batch.ToResult();
     }
 
-    public void Revert()
+    public TweakResult Revert()
     {
-        RegistryHelper.SetDword(RegistryHive.CurrentUser, SearchSettingsKey, "IsDeviceSearchHistoryEnabled", 1);
-        RegistryHelper.SetDword(RegistryHive.CurrentUser, ExplorerAdvancedKey, "Start_TrackProgs", 1);
-        RegistryHelper.DeleteValue(RegistryHive.CurrentUser, UserExplorerPolicyKey, "NoInstrumentation");
-        RegistryHelper.DeleteValue(RegistryHive.CurrentUser, UserExplorerPolicyKey, "ShowMostUsedApps");
-
-        try
-        {
-            RegistryHelper.DeleteValue(RegistryHive.LocalMachine, MachineExplorerPolicyKey, "NoInstrumentation");
-            RegistryHelper.DeleteValue(RegistryHive.LocalMachine, MachineExplorerPolicyKey, "ShowMostUsedApps");
-        }
-        catch (UnauthorizedAccessException)
-        {
-        }
+        var batch = new RegistryWriteBatch(registry);
+        batch.SetDword(RegistryHive.CurrentUser, SearchSettingsKey, "IsDeviceSearchHistoryEnabled", 1);
+        batch.SetDword(RegistryHive.CurrentUser, ExplorerAdvancedKey, "Start_TrackProgs", 1);
+        batch.DeleteValue(RegistryHive.CurrentUser, UserExplorerPolicyKey, "NoInstrumentation");
+        batch.DeleteValue(RegistryHive.CurrentUser, UserExplorerPolicyKey, "ShowMostUsedApps");
+        batch.DeleteValue(RegistryHive.LocalMachine, MachineExplorerPolicyKey, "NoInstrumentation");
+        batch.DeleteValue(RegistryHive.LocalMachine, MachineExplorerPolicyKey, "ShowMostUsedApps");
+        return batch.ToResult();
     }
 }
-

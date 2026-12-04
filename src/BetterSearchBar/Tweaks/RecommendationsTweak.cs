@@ -5,12 +5,14 @@ using Microsoft.Win32;
 namespace BetterSearchBar.Tweaks;
 
 [SupportedOSPlatform("windows")]
-public class RecommendationsTweak : ITweak
+public class RecommendationsTweak(IRegistryProvider registry) : ITweak
 {
     private const string UserExplorerPolicyKey = @"Software\Policies\Microsoft\Windows\Explorer";
     private const string MachineExplorerPolicyKey = @"SOFTWARE\Policies\Microsoft\Windows\Explorer";
     private const string ExplorerAdvancedKey = @"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced";
     private const string ContentDeliveryKey = @"Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager";
+
+    public RecommendationsTweak() : this(WindowsRegistryProvider.Instance) { }
 
     public string Id => "recommendations";
     public string Title => "Блок «Рекомендации» (советы, ярлыки, настройки)";
@@ -19,59 +21,52 @@ public class RecommendationsTweak : ITweak
 
     public bool IsApplied()
     {
-        var hideRec = RegistryHelper.GetDword(RegistryHive.CurrentUser, UserExplorerPolicyKey, "HideRecommendedSection");
-        var iris = RegistryHelper.GetDword(RegistryHive.CurrentUser, ExplorerAdvancedKey, "Start_IrisRecommendations");
-        var sub353698 = RegistryHelper.GetDword(RegistryHive.CurrentUser, ContentDeliveryKey, "SubscribedContent-353698Enabled");
+        var userHideRec = registry.GetDword(RegistryHive.CurrentUser, UserExplorerPolicyKey, "HideRecommendedSection");
+        var machineHideRec = registry.GetDword(RegistryHive.LocalMachine, MachineExplorerPolicyKey, "HideRecommendedSection");
+        var iris = registry.GetDword(RegistryHive.CurrentUser, ExplorerAdvancedKey, "Start_IrisRecommendations");
+        var sub353698 = registry.GetDword(RegistryHive.CurrentUser, ContentDeliveryKey, "SubscribedContent-353698Enabled");
 
-        return hideRec == 1 && iris == 0 && sub353698 == 0;
+        return (userHideRec == 1 || machineHideRec == 1) && iris == 0 && sub353698 == 0;
     }
 
-    public void Apply()
+    public TweakResult Apply()
     {
-        RegistryHelper.SetDword(RegistryHive.CurrentUser, UserExplorerPolicyKey, "HideRecommendedSection", 1);
-        RegistryHelper.SetDword(RegistryHive.CurrentUser, UserExplorerPolicyKey, "NoRecentDocsHistory", 1);
+        var batch = new RegistryWriteBatch(registry);
+        batch.SetDword(RegistryHive.CurrentUser, UserExplorerPolicyKey, "HideRecommendedSection", 1);
+        batch.SetDword(RegistryHive.CurrentUser, UserExplorerPolicyKey, "NoRecentDocsHistory", 1);
 
-        RegistryHelper.SetDword(RegistryHive.CurrentUser, ExplorerAdvancedKey, "Start_IrisRecommendations", 0);
-        RegistryHelper.SetDword(RegistryHive.CurrentUser, ExplorerAdvancedKey, "Start_TrackDocs", 0);
-        RegistryHelper.SetDword(RegistryHive.CurrentUser, ExplorerAdvancedKey, "Start_AccountNotifications", 0);
-        RegistryHelper.SetDword(RegistryHive.CurrentUser, ExplorerAdvancedKey, "Start_Layout", 1);
+        batch.SetDword(RegistryHive.CurrentUser, ExplorerAdvancedKey, "Start_IrisRecommendations", 0);
+        batch.SetDword(RegistryHive.CurrentUser, ExplorerAdvancedKey, "Start_TrackDocs", 0);
+        batch.SetDword(RegistryHive.CurrentUser, ExplorerAdvancedKey, "Start_AccountNotifications", 0);
+        batch.SetDword(RegistryHive.CurrentUser, ExplorerAdvancedKey, "Start_Layout", 1);
 
-        RegistryHelper.SetDword(RegistryHive.CurrentUser, ContentDeliveryKey, "SubscribedContent-353698Enabled", 0);
-        RegistryHelper.SetDword(RegistryHive.CurrentUser, ContentDeliveryKey, "SubscribedContent-353694Enabled", 0);
-        RegistryHelper.SetDword(RegistryHive.CurrentUser, ContentDeliveryKey, "SubscribedContent-353696Enabled", 0);
+        // 353694/353696/353698: Start menu recommended tips, websites, and app suggestions
+        batch.SetDword(RegistryHive.CurrentUser, ContentDeliveryKey, "SubscribedContent-353698Enabled", 0);
+        batch.SetDword(RegistryHive.CurrentUser, ContentDeliveryKey, "SubscribedContent-353694Enabled", 0);
+        batch.SetDword(RegistryHive.CurrentUser, ContentDeliveryKey, "SubscribedContent-353696Enabled", 0);
 
-        try
-        {
-            RegistryHelper.SetDword(RegistryHive.LocalMachine, MachineExplorerPolicyKey, "HideRecommendedSection", 1);
-            RegistryHelper.SetDword(RegistryHive.LocalMachine, MachineExplorerPolicyKey, "NoRecentDocsHistory", 1);
-        }
-        catch (UnauthorizedAccessException)
-        {
-        }
+        batch.SetDword(RegistryHive.LocalMachine, MachineExplorerPolicyKey, "HideRecommendedSection", 1);
+        batch.SetDword(RegistryHive.LocalMachine, MachineExplorerPolicyKey, "NoRecentDocsHistory", 1);
+        return batch.ToResult();
     }
 
-    public void Revert()
+    public TweakResult Revert()
     {
-        RegistryHelper.DeleteValue(RegistryHive.CurrentUser, UserExplorerPolicyKey, "HideRecommendedSection");
-        RegistryHelper.DeleteValue(RegistryHive.CurrentUser, UserExplorerPolicyKey, "NoRecentDocsHistory");
+        var batch = new RegistryWriteBatch(registry);
+        batch.DeleteValue(RegistryHive.CurrentUser, UserExplorerPolicyKey, "HideRecommendedSection");
+        batch.DeleteValue(RegistryHive.CurrentUser, UserExplorerPolicyKey, "NoRecentDocsHistory");
 
-        RegistryHelper.SetDword(RegistryHive.CurrentUser, ExplorerAdvancedKey, "Start_IrisRecommendations", 1);
-        RegistryHelper.SetDword(RegistryHive.CurrentUser, ExplorerAdvancedKey, "Start_TrackDocs", 1);
-        RegistryHelper.SetDword(RegistryHive.CurrentUser, ExplorerAdvancedKey, "Start_AccountNotifications", 1);
-        RegistryHelper.DeleteValue(RegistryHive.CurrentUser, ExplorerAdvancedKey, "Start_Layout");
+        batch.SetDword(RegistryHive.CurrentUser, ExplorerAdvancedKey, "Start_IrisRecommendations", 1);
+        batch.SetDword(RegistryHive.CurrentUser, ExplorerAdvancedKey, "Start_TrackDocs", 1);
+        batch.SetDword(RegistryHive.CurrentUser, ExplorerAdvancedKey, "Start_AccountNotifications", 1);
+        batch.DeleteValue(RegistryHive.CurrentUser, ExplorerAdvancedKey, "Start_Layout");
 
-        RegistryHelper.SetDword(RegistryHive.CurrentUser, ContentDeliveryKey, "SubscribedContent-353698Enabled", 1);
-        RegistryHelper.SetDword(RegistryHive.CurrentUser, ContentDeliveryKey, "SubscribedContent-353694Enabled", 1);
-        RegistryHelper.SetDword(RegistryHive.CurrentUser, ContentDeliveryKey, "SubscribedContent-353696Enabled", 1);
+        batch.SetDword(RegistryHive.CurrentUser, ContentDeliveryKey, "SubscribedContent-353698Enabled", 1);
+        batch.SetDword(RegistryHive.CurrentUser, ContentDeliveryKey, "SubscribedContent-353694Enabled", 1);
+        batch.SetDword(RegistryHive.CurrentUser, ContentDeliveryKey, "SubscribedContent-353696Enabled", 1);
 
-        try
-        {
-            RegistryHelper.DeleteValue(RegistryHive.LocalMachine, MachineExplorerPolicyKey, "HideRecommendedSection");
-            RegistryHelper.DeleteValue(RegistryHive.LocalMachine, MachineExplorerPolicyKey, "NoRecentDocsHistory");
-        }
-        catch (UnauthorizedAccessException)
-        {
-        }
+        batch.DeleteValue(RegistryHive.LocalMachine, MachineExplorerPolicyKey, "HideRecommendedSection");
+        batch.DeleteValue(RegistryHive.LocalMachine, MachineExplorerPolicyKey, "NoRecentDocsHistory");
+        return batch.ToResult();
     }
 }
-

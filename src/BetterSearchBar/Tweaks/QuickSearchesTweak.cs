@@ -5,51 +5,42 @@ using Microsoft.Win32;
 namespace BetterSearchBar.Tweaks;
 
 [SupportedOSPlatform("windows")]
-public class QuickSearchesTweak : ITweak
+public class QuickSearchesTweak(IRegistryProvider registry) : ITweak
 {
     private const string UserExplorerPolicyKey = @"Software\Policies\Microsoft\Windows\Explorer";
     private const string MachineExplorerPolicyKey = @"SOFTWARE\Policies\Microsoft\Windows\Explorer";
     private const string MachineSearchPolicyKey = @"SOFTWARE\Policies\Microsoft\Windows\Windows Search";
 
+    public QuickSearchesTweak() : this(WindowsRegistryProvider.Instance) { }
+
     public string Id => "quicksearches";
     public string Title => "Блок «Запросы для быстрого поиска» (предложения)";
-    public string Description => "Убирает список поисковых подсказок быстрых настроек и предложений на стартовом экране поиска.";
+    public string Description => "Убирает список поисковых подсказок быстрых настроек и веб-предложений в окне поиска.";
     public bool RequiresElevation => false;
 
     public bool IsApplied()
     {
-        var userSuggestions = RegistryHelper.GetDword(RegistryHive.CurrentUser, UserExplorerPolicyKey, "DisableSearchBoxSuggestions");
-        var machineSuggestions = RegistryHelper.GetDword(RegistryHive.LocalMachine, MachineExplorerPolicyKey, "DisableSearchBoxSuggestions");
+        var userSuggestions = registry.GetDword(RegistryHive.CurrentUser, UserExplorerPolicyKey, "DisableSearchBoxSuggestions");
+        var machineSuggestions = registry.GetDword(RegistryHive.LocalMachine, MachineExplorerPolicyKey, "DisableSearchBoxSuggestions");
 
         return userSuggestions == 1 || machineSuggestions == 1;
     }
 
-    public void Apply()
+    public TweakResult Apply()
     {
-        RegistryHelper.SetDword(RegistryHive.CurrentUser, UserExplorerPolicyKey, "DisableSearchBoxSuggestions", 1);
-
-        try
-        {
-            RegistryHelper.SetDword(RegistryHive.LocalMachine, MachineExplorerPolicyKey, "DisableSearchBoxSuggestions", 1);
-            RegistryHelper.SetDword(RegistryHive.LocalMachine, MachineSearchPolicyKey, "DoNotUseWebResults", 1);
-        }
-        catch (UnauthorizedAccessException)
-        {
-        }
+        var batch = new RegistryWriteBatch(registry);
+        batch.SetDword(RegistryHive.CurrentUser, UserExplorerPolicyKey, "DisableSearchBoxSuggestions", 1);
+        batch.SetDword(RegistryHive.LocalMachine, MachineExplorerPolicyKey, "DisableSearchBoxSuggestions", 1);
+        batch.SetDword(RegistryHive.LocalMachine, MachineSearchPolicyKey, "DoNotUseWebResults", 1);
+        return batch.ToResult();
     }
 
-    public void Revert()
+    public TweakResult Revert()
     {
-        RegistryHelper.DeleteValue(RegistryHive.CurrentUser, UserExplorerPolicyKey, "DisableSearchBoxSuggestions");
-
-        try
-        {
-            RegistryHelper.DeleteValue(RegistryHive.LocalMachine, MachineExplorerPolicyKey, "DisableSearchBoxSuggestions");
-            RegistryHelper.DeleteValue(RegistryHive.LocalMachine, MachineSearchPolicyKey, "DoNotUseWebResults");
-        }
-        catch (UnauthorizedAccessException)
-        {
-        }
+        var batch = new RegistryWriteBatch(registry);
+        batch.DeleteValue(RegistryHive.CurrentUser, UserExplorerPolicyKey, "DisableSearchBoxSuggestions");
+        batch.DeleteValue(RegistryHive.LocalMachine, MachineExplorerPolicyKey, "DisableSearchBoxSuggestions");
+        batch.DeleteValue(RegistryHive.LocalMachine, MachineSearchPolicyKey, "DoNotUseWebResults");
+        return batch.ToResult();
     }
 }
-

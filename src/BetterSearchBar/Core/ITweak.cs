@@ -1,5 +1,21 @@
 namespace BetterSearchBar.Core;
 
+public enum TweakActionStatus
+{
+    Success,
+    PartialSuccess,
+    RequiresAdmin,
+    Failed
+}
+
+public readonly record struct TweakResult(TweakActionStatus Status, string? Message = null)
+{
+    public static TweakResult Ok() => new(TweakActionStatus.Success);
+    public static TweakResult Partial(string message) => new(TweakActionStatus.PartialSuccess, message);
+    public static TweakResult NeedsAdmin(string message) => new(TweakActionStatus.RequiresAdmin, message);
+    public static TweakResult Fail(string message) => new(TweakActionStatus.Failed, message);
+}
+
 public interface ITweak
 {
     string Id { get; }
@@ -8,6 +24,6 @@ public interface ITweak
     bool RequiresElevation { get; }
 
     bool IsApplied();
-    void Apply();
-    void Revert();
+    TweakResult Apply();
+    TweakResult Revert();
 }

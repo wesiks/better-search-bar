@@ -6,6 +6,10 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <ApplicationIcon>icon.ico</ApplicationIcon>
+    <Version>1.0.1</Version>
+    <Authors>wesiks</Authors>
+    <Product>BetterSearchBar</Product>
+    <Description>CLI-утилита для очистки поиска и меню Пуск Windows 10/11 от рекламы, веб-поиска Bing, хайлайтов и рекомендаций.</Description>
   </PropertyGroup>
 
   <ItemGroup>

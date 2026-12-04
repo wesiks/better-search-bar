@@ -5,10 +5,12 @@ using Microsoft.Win32;
 namespace BetterSearchBar.Tweaks;
 
 [SupportedOSPlatform("windows")]
-public class AdsTweak : ITweak
+public class AdsTweak(IRegistryProvider registry) : ITweak
 {
     private const string ContentDeliveryKey = @"Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager";
     private const string CloudContentPolicyKey = @"SOFTWARE\Policies\Microsoft\Windows\CloudContent";
+
+    public AdsTweak() : this(WindowsRegistryProvider.Instance) { }
 
     public string Id => "ads";
     public string Title => "Реклама и промо-игры («Игры для вас», карточки)";
@@ -17,42 +19,34 @@ public class AdsTweak : ITweak
 
     public bool IsApplied()
     {
-        var suggestions = RegistryHelper.GetDword(RegistryHive.CurrentUser, ContentDeliveryKey, "SystemPaneSuggestionsEnabled");
-        var sub338388 = RegistryHelper.GetDword(RegistryHive.CurrentUser, ContentDeliveryKey, "SubscribedContent-338388Enabled");
-        var sub338389 = RegistryHelper.GetDword(RegistryHive.CurrentUser, ContentDeliveryKey, "SubscribedContent-338389Enabled");
+        var suggestions = registry.GetDword(RegistryHive.CurrentUser, ContentDeliveryKey, "SystemPaneSuggestionsEnabled");
+        var sub338388 = registry.GetDword(RegistryHive.CurrentUser, ContentDeliveryKey, "SubscribedContent-338388Enabled");
+        var sub338389 = registry.GetDword(RegistryHive.CurrentUser, ContentDeliveryKey, "SubscribedContent-338389Enabled");
+        var silentApps = registry.GetDword(RegistryHive.CurrentUser, ContentDeliveryKey, "SilentInstalledAppsEnabled");
 
-        return suggestions == 0 && (sub338388 == 0 || sub338389 == 0);
+        return suggestions == 0 && sub338388 == 0 && sub338389 == 0 && silentApps == 0;
     }
 
-    public void Apply()
+    public TweakResult Apply()
     {
-        RegistryHelper.SetDword(RegistryHive.CurrentUser, ContentDeliveryKey, "SystemPaneSuggestionsEnabled", 0);
-        RegistryHelper.SetDword(RegistryHive.CurrentUser, ContentDeliveryKey, "SubscribedContent-338388Enabled", 0);
-        RegistryHelper.SetDword(RegistryHive.CurrentUser, ContentDeliveryKey, "SubscribedContent-338389Enabled", 0);
-        RegistryHelper.SetDword(RegistryHive.CurrentUser, ContentDeliveryKey, "SilentInstalledAppsEnabled", 0);
-
-        try
-        {
-            RegistryHelper.SetDword(RegistryHive.LocalMachine, CloudContentPolicyKey, "DisableWindowsConsumerFeatures", 1);
-        }
-        catch (UnauthorizedAccessException)
-        {
-        }
+        var batch = new RegistryWriteBatch(registry);
+        batch.SetDword(RegistryHive.CurrentUser, ContentDeliveryKey, "SystemPaneSuggestionsEnabled", 0);
+        // 338388: suggestions in Start/Search, 338389: Windows tips/spotlight cards
+        batch.SetDword(RegistryHive.CurrentUser, ContentDeliveryKey, "SubscribedContent-338388Enabled", 0);
+        batch.SetDword(RegistryHive.CurrentUser, ContentDeliveryKey, "SubscribedContent-338389Enabled", 0);
+        batch.SetDword(RegistryHive.CurrentUser, ContentDeliveryKey, "SilentInstalledAppsEnabled", 0);
+        batch.SetDword(RegistryHive.LocalMachine, CloudContentPolicyKey, "DisableWindowsConsumerFeatures", 1);
+        return batch.ToResult();
     }
 
-    public void Revert()
+    public TweakResult Revert()
     {
-        RegistryHelper.SetDword(RegistryHive.CurrentUser, ContentDeliveryKey, "SystemPaneSuggestionsEnabled", 1);
-        RegistryHelper.SetDword(RegistryHive.CurrentUser, ContentDeliveryKey, "SubscribedContent-338388Enabled", 1);
-        RegistryHelper.SetDword(RegistryHive.CurrentUser, ContentDeliveryKey, "SubscribedContent-338389Enabled", 1);
-        RegistryHelper.SetDword(RegistryHive.CurrentUser, ContentDeliveryKey, "SilentInstalledAppsEnabled", 1);
-
-        try
-        {
-            RegistryHelper.DeleteValue(RegistryHive.LocalMachine, CloudContentPolicyKey, "DisableWindowsConsumerFeatures");
-        }
-        catch (UnauthorizedAccessException)
-        {
-        }
+        var batch = new RegistryWriteBatch(registry);
+        batch.SetDword(RegistryHive.CurrentUser, ContentDeliveryKey, "SystemPaneSuggestionsEnabled", 1);
+        batch.SetDword(RegistryHive.CurrentUser, ContentDeliveryKey, "SubscribedContent-338388Enabled", 1);
+        batch.SetDword(RegistryHive.CurrentUser, ContentDeliveryKey, "SubscribedContent-338389Enabled", 1);
+        batch.SetDword(RegistryHive.CurrentUser, ContentDeliveryKey, "SilentInstalledAppsEnabled", 1);
+        batch.DeleteValue(RegistryHive.LocalMachine, CloudContentPolicyKey, "DisableWindowsConsumerFeatures");
+        return batch.ToResult();
     }
 }

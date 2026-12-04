@@ -5,10 +5,12 @@ using Microsoft.Win32;
 namespace BetterSearchBar.Tweaks;
 
 [SupportedOSPlatform("windows")]
-public class CloudSearchTweak : ITweak
+public class CloudSearchTweak(IRegistryProvider registry) : ITweak
 {
     private const string MachineSearchPolicyKey = @"SOFTWARE\Policies\Microsoft\Windows\Windows Search";
     private const string CurrentUserSearchSettingsKey = @"Software\Microsoft\Windows\CurrentVersion\SearchSettings";
+
+    public CloudSearchTweak() : this(WindowsRegistryProvider.Instance) { }
 
     public string Id => "cloud";
     public string Title => "Облачный поиск (Microsoft Account & AAD)";
@@ -17,38 +19,28 @@ public class CloudSearchTweak : ITweak
 
     public bool IsApplied()
     {
-        var aad = RegistryHelper.GetDword(RegistryHive.CurrentUser, CurrentUserSearchSettingsKey, "IsAADCloudSearchEnabled");
-        var msa = RegistryHelper.GetDword(RegistryHive.CurrentUser, CurrentUserSearchSettingsKey, "IsMSACloudSearchEnabled");
-        var allowCloud = RegistryHelper.GetDword(RegistryHive.LocalMachine, MachineSearchPolicyKey, "AllowCloudSearch");
+        var aad = registry.GetDword(RegistryHive.CurrentUser, CurrentUserSearchSettingsKey, "IsAADCloudSearchEnabled");
+        var msa = registry.GetDword(RegistryHive.CurrentUser, CurrentUserSearchSettingsKey, "IsMSACloudSearchEnabled");
+        var allowCloud = registry.GetDword(RegistryHive.LocalMachine, MachineSearchPolicyKey, "AllowCloudSearch");
 
         return (aad == 0 && msa == 0) || allowCloud == 0;
     }
 
-    public void Apply()
+    public TweakResult Apply()
     {
-        RegistryHelper.SetDword(RegistryHive.CurrentUser, CurrentUserSearchSettingsKey, "IsAADCloudSearchEnabled", 0);
-        RegistryHelper.SetDword(RegistryHive.CurrentUser, CurrentUserSearchSettingsKey, "IsMSACloudSearchEnabled", 0);
-
-        try
-        {
-            RegistryHelper.SetDword(RegistryHive.LocalMachine, MachineSearchPolicyKey, "AllowCloudSearch", 0);
-        }
-        catch (UnauthorizedAccessException)
-        {
-        }
+        var batch = new RegistryWriteBatch(registry);
+        batch.SetDword(RegistryHive.CurrentUser, CurrentUserSearchSettingsKey, "IsAADCloudSearchEnabled", 0);
+        batch.SetDword(RegistryHive.CurrentUser, CurrentUserSearchSettingsKey, "IsMSACloudSearchEnabled", 0);
+        batch.SetDword(RegistryHive.LocalMachine, MachineSearchPolicyKey, "AllowCloudSearch", 0);
+        return batch.ToResult();
     }
 
-    public void Revert()
+    public TweakResult Revert()
     {
-        RegistryHelper.SetDword(RegistryHive.CurrentUser, CurrentUserSearchSettingsKey, "IsAADCloudSearchEnabled", 1);
-        RegistryHelper.SetDword(RegistryHive.CurrentUser, CurrentUserSearchSettingsKey, "IsMSACloudSearchEnabled", 1);
-
-        try
-        {
-            RegistryHelper.DeleteValue(RegistryHive.LocalMachine, MachineSearchPolicyKey, "AllowCloudSearch");
-        }
-        catch (UnauthorizedAccessException)
-        {
-        }
+        var batch = new RegistryWriteBatch(registry);
+        batch.SetDword(RegistryHive.CurrentUser, CurrentUserSearchSettingsKey, "IsAADCloudSearchEnabled", 1);
+        batch.SetDword(RegistryHive.CurrentUser, CurrentUserSearchSettingsKey, "IsMSACloudSearchEnabled", 1);
+        batch.DeleteValue(RegistryHive.LocalMachine, MachineSearchPolicyKey, "AllowCloudSearch");
+        return batch.ToResult();
     }
 }
